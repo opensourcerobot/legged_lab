@@ -3,22 +3,22 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 import math
-import isaaclab.sim as sim_utils
-from isaaclab.assets import ArticulationCfg
-from isaaclab.envs import DirectRLEnvCfg
-from isaaclab.managers import EventTermCfg as EventTerm
-from isaaclab.managers import SceneEntityCfg
-from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sensors import ContactSensorCfg
-from isaaclab.sim import SimulationCfg
-from isaaclab.terrains import TerrainImporterCfg
-from isaaclab.utils import configclass
+import isaaclab.sim as sim_utils                        # type: ignore
+from isaaclab.assets import ArticulationCfg             # type: ignore
+from isaaclab.envs import DirectRLEnvCfg                # type: ignore
+from isaaclab.managers import EventTermCfg as EventTerm # type: ignore
+from isaaclab.managers import SceneEntityCfg            # type: ignore
+from isaaclab.scene import InteractiveSceneCfg          # type: ignore
+from isaaclab.sensors import ContactSensorCfg           # type: ignore
+from isaaclab.sim import SimulationCfg                  # type: ignore
+from isaaclab.terrains import TerrainImporterCfg        # type: ignore
+from isaaclab.utils import configclass                  # type: ignore
 from isaaclab.managers import RewardTermCfg as RewTerm  # type: ignore
 
 ##
 # Pre-defined configs
 ##
-from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG  # isort: skip
+from isaaclab.terrains.config.rough import ROUGH_TERRAINS_CFG  # type: ignore
 from legged_lab.assets.g1.g1 import G1_CFG
 import legged_lab.tasks.direct_env.mdp as mdp
 

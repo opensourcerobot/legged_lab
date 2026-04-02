@@ -8,11 +8,11 @@ from __future__ import annotations
 import gymnasium as gym
 import torch
 
-import isaaclab.sim as sim_utils
-from isaaclab.assets import Articulation
-from isaaclab.envs import DirectRLEnv
-from isaaclab.sensors import ContactSensor
-from isaaclab.managers import RewardManager
+import isaaclab.sim as sim_utils            # type: ignore
+from isaaclab.assets import Articulation    # type: ignore
+from isaaclab.envs import DirectRLEnv       # type: ignore
+from isaaclab.sensors import ContactSensor  # type: ignore
+from isaaclab.managers import RewardManager # type: ignore
 
 from .locomotion_env_cfg import LocomotionEnvCfg
 import legged_lab.tasks.direct_env.mdp as mdp
