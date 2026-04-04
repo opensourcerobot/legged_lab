@@ -13,7 +13,7 @@ class LocomotionPPORunnerCfg(RslRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
     max_iterations = 50000
     save_interval = 1000
-    experiment_name = "locomotion"
+    experiment_name = "direct_locomotion"
     empirical_normalization = False
     policy = RslRlPpoActorCriticCfg(
         init_noise_std=1.0,

@@ -16,7 +16,7 @@ from . import agents
 ##
 
 gym.register(
-    id="My-Isaac-Velocity-Locomotion",
+    id="My-Isaac-direct-Locomotion",
     entry_point=f"{__name__}.locomotion_env:LocomotionEnv",
     disable_env_checker=True,
     kwargs={
