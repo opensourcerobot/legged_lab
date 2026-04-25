@@ -102,13 +102,13 @@ class LocomotionEnv(DirectRLEnv):
         ], dim=-1)
 
         # lab的历史？
-        # self.critic_obs_history = torch.roll(self.critic_obs_history, shifts=-1, dims=1)
-        # self.critic_obs_history[:, -1] = obs_critic_current  
-        # obs_critic = self.critic_obs_history.reshape(self.num_envs, -1)
+        self.critic_obs_history = torch.roll(self.critic_obs_history, shifts=-1, dims=1)
+        self.critic_obs_history[:, -1] = obs_critic_current  
+        obs_critic = self.critic_obs_history.reshape(self.num_envs, -1)
 
         observations = {
             "policy": obs_policy,   # shape: [N, 96]
-            "critic": obs_critic_current    # shape: [N, 99*10 = 990]
+            "critic": obs_critic    # shape: [N, 99*10 = 990]
         }
         return observations
 
@@ -119,10 +119,10 @@ class LocomotionEnv(DirectRLEnv):
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
         time_out = self.episode_length_buf >= self.max_episode_length - 1
-        terminated = self._robot.data.root_pos_w[:, 2] < 0.2  # base_height < minimum_height
+        #terminated = self._robot.data.root_pos_w[:, 2] < 0.2  # base_height < minimum_height
         # error
-        # net_contact_forces = self._contact_sensor.data.net_forces_w_history
-        # terminated = torch.any(torch.max(torch.norm(net_contact_forces[:, :, self._torso_id], dim=-1), dim=1)[0] > 1.0, dim=1)
+        net_contact_forces = self._contact_sensor.data.net_forces_w_history
+        terminated = torch.any(torch.max(torch.norm(net_contact_forces[:, :, self._torso_id], dim=-1), dim=1)[0] > 1.0, dim=1)
         return terminated, time_out
 
     def _reset_idx(self, env_ids: torch.Tensor | None):

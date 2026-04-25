@@ -143,7 +143,7 @@ class ObservationsCfg:
         def __post_init__(self):
             self.enable_corruption = True
             self.concatenate_terms = True
-            self.history_length = 10
+            self.history_length = 5
 
     # observation groups
     policy: PolicyCfg = PolicyCfg()
@@ -170,7 +170,7 @@ class ObservationsCfg:
         #)
 
         def __post_init__(self):
-            self.history_length = 10
+            self.history_length = 5
     
     # observation groups
     critic: CriticCfg = CriticCfg()
