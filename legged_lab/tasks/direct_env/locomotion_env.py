@@ -102,13 +102,13 @@ class LocomotionEnv(DirectRLEnv):
         ], dim=-1)
 
         # lab的历史？
-        self.critic_obs_history = torch.roll(self.critic_obs_history, shifts=-1, dims=1)
-        self.critic_obs_history[:, -1] = obs_critic_current  
-        obs_critic = self.critic_obs_history.reshape(self.num_envs, -1)
+        # self.critic_obs_history = torch.roll(self.critic_obs_history, shifts=-1, dims=1)
+        # self.critic_obs_history[:, -1] = obs_critic_current  
+        # obs_critic = self.critic_obs_history.reshape(self.num_envs, -1)
 
         observations = {
             "policy": obs_policy,   # shape: [N, 96]
-            "critic": obs_critic    # shape: [N, 99*10 = 990]
+            "critic": obs_critic_current    # shape: [N, 99*10 = 990]
         }
         return observations
 

@@ -280,7 +280,7 @@ class LocomotionEnvCfg(DirectRLEnvCfg):
     action_scale = 0.5
     action_space = 29
     observation_space = 96      # policy 
-    state_space = 990           # critic 99*10=990
+    state_space = 99           # critic 99*10=990 不加历史更稳
     # simulation
     sim: SimulationCfg = SimulationCfg(
         dt= 0.005,
