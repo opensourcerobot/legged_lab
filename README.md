@@ -40,8 +40,11 @@ It allows you to develop in an isolated environment, outside of the core Isaac L
 
     ```bash
     # use 'FULL_PATH_TO_isaaclab.sh|bat -p' instead of 'python' if Isaac Lab is not installed in Python venv or conda
+    # train
     python legged_lab/scripts/<RL_LIBRARY>/train.py --task=<TASK_NAME>
-    python legged_lab/scripts/train.py --task=My-Isaac-Velocity-Flat-G1-v0 --headless --num_envs=4096
+    python legged_lab/scripts/train.py --task=My-Isaac-manager-Locomotion --headless --num_envs=4096
+    # play
+    python legged_lab/scripts/play.py --task=My-Isaac-manager-Locomotion-Play  --num_envs=1
     ```
 
 ### Set up IDE (Optional)
