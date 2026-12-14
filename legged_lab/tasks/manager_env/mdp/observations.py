@@ -687,3 +687,9 @@ def current_time_s(env: ManagerBasedRLEnv) -> torch.Tensor:
 def remaining_time_s(env: ManagerBasedRLEnv) -> torch.Tensor:
     """The maximum time remaining in the episode (in seconds)."""
     return env.max_episode_length_s - env.episode_length_buf.unsqueeze(1) * env.step_dt
+
+
+def feet_contact(env: ManagerBasedEnv, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
+    """One contact flag per foot over the sensor history."""
+    forces = env.scene.sensors[sensor_cfg.name].data.net_forces_w_history
+    return (forces[:, :, sensor_cfg.body_ids].norm(dim=-1).amax(dim=1) > 0.5).float()

@@ -3,12 +3,14 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-import isaaclab.sim as sim_utils                                                  # type: ignore
-from isaaclab.actuators import ImplicitActuatorCfg # type: ignore
-from isaaclab.assets.articulation import ArticulationCfg                          # type: ignore
+from pathlib import Path
+
+import isaaclab.sim as sim_utils                            # type: ignore
+from isaaclab.actuators import ImplicitActuatorCfg          # type: ignore
+from isaaclab.assets.articulation import ArticulationCfg    # type: ignore
 
 """Configuration for the Unitree G1 Humanoid robot."""
-UNITREE_MODEL_DIR = "/home/wdd/RL/legged_frame/legged_lab/legged_lab/assets/g1/g1"
+UNITREE_MODEL_DIR = Path(__file__).resolve().parent / "g1"
 G1_CFG = ArticulationCfg(
     spawn=sim_utils.UsdFileCfg(
         usd_path=f"{UNITREE_MODEL_DIR}/g1_29dof_rev_1_0.usd",
@@ -23,84 +25,132 @@ G1_CFG = ArticulationCfg(
             max_depenetration_velocity=1.0,
         ),
         articulation_props=sim_utils.ArticulationRootPropertiesCfg(
-            enabled_self_collisions=True, solver_position_iteration_count=8, solver_velocity_iteration_count=4
+            enabled_self_collisions=True, solver_position_iteration_count=4, solver_velocity_iteration_count=1
         ),
     ),
     init_state=ArticulationCfg.InitialStateCfg(
-        pos=(0.0, 0.0, 0.8),
+        pos=(0.0, 0.0, 0.80),
         joint_pos={
-            "left_hip_pitch_joint": -0.1,
-            "right_hip_pitch_joint": -0.1,
-            ".*_knee_joint": 0.3,
-            ".*_ankle_pitch_joint": -0.2,
-            ".*_shoulder_pitch_joint": 0.3,
-            "left_shoulder_roll_joint": 0.25,
-            "right_shoulder_roll_joint": -0.25,
-            ".*_elbow_joint": 0.97,
-            "left_wrist_roll_joint": 0.15,
-            "right_wrist_roll_joint": -0.15,
+            ".*_hip_pitch_joint": -0.20,
+            ".*_knee_joint": 0.42,
+            ".*_ankle_pitch_joint": -0.23,
+            ".*_elbow_joint": 0.87,
+            "left_shoulder_roll_joint": 0.18,
+            "left_shoulder_pitch_joint": 0.35,
+            "right_shoulder_roll_joint": -0.18,
+            "right_shoulder_pitch_joint": 0.35,
         },
         joint_vel={".*": 0.0},
     ),
-    soft_joint_pos_limit_factor=0.9,
+    soft_joint_pos_limit_factor=0.90,
     actuators={
         "legs": ImplicitActuatorCfg(
             joint_names_expr=[
-                ".*_hip_roll_joint",
                 ".*_hip_yaw_joint",
+                ".*_hip_roll_joint",
                 ".*_hip_pitch_joint",
                 ".*_knee_joint",
-                "waist_.*_joint",
+                ".*waist.*",
             ],
-            effort_limit_sim=300,
-            velocity_limit_sim=100.0,
+            effort_limit_sim={
+                ".*_hip_yaw_joint": 88.0,
+                ".*_hip_roll_joint": 139.0,
+                ".*_hip_pitch_joint": 88.0,
+                ".*_knee_joint": 139.0,
+                ".*waist_yaw_joint": 88.0,
+                ".*waist_roll_joint": 35.0,
+                ".*waist_pitch_joint": 35.0,
+            },
+            velocity_limit_sim={
+                ".*_hip_yaw_joint": 32.0,
+                ".*_hip_roll_joint": 20.0,
+                ".*_hip_pitch_joint": 32.0,
+                ".*_knee_joint": 20.0,
+                ".*waist_yaw_joint": 32.0,
+                ".*waist_roll_joint": 30.0,
+                ".*waist_pitch_joint": 30.0,
+            },
             stiffness={
-                ".*_hip_yaw_joint": 100.0,
-                ".*_hip_roll_joint": 100.0,
-                ".*_hip_pitch_joint": 100.0,
-                ".*_knee_joint": 150.0,
-                "waist_.*_joint": 200.0,
+                ".*_hip_yaw_joint": 150.0,
+                ".*_hip_roll_joint": 150.0,
+                ".*_hip_pitch_joint": 200.0,
+                ".*_knee_joint": 200.0,
+                ".*waist.*": 200.0,
             },
             damping={
-                ".*_hip_yaw_joint": 2.0,
-                ".*_hip_roll_joint": 2.0,
-                ".*_hip_pitch_joint": 2.0,
-                ".*_knee_joint": 4.0,
-                "waist_.*_joint": 5.0,
+                ".*_hip_yaw_joint": 5.0,
+                ".*_hip_roll_joint": 5.0,
+                ".*_hip_pitch_joint": 5.0,
+                ".*_knee_joint": 5.0,
+                ".*waist.*": 5.0,
             },
-            armature={
-                ".*_hip_.*": 0.01,
-                ".*_knee_joint": 0.01,
-                "waist_.*_joint": 0.01,
-            },
+            armature=0.01,
         ),
         "feet": ImplicitActuatorCfg(
-            effort_limit_sim=20,
             joint_names_expr=[".*_ankle_pitch_joint", ".*_ankle_roll_joint"],
-            stiffness=40.0,
+            effort_limit_sim={
+                ".*_ankle_pitch_joint": 35.0,
+                ".*_ankle_roll_joint": 35.0,
+            },
+            velocity_limit_sim={
+                ".*_ankle_pitch_joint": 30.0,
+                ".*_ankle_roll_joint": 30.0,
+            },
+            stiffness=20.0,
+            damping=2.0,
+            armature=0.01,
+        ),
+        "shoulders": ImplicitActuatorCfg(
+            joint_names_expr=[
+                ".*_shoulder_pitch_joint",
+                ".*_shoulder_roll_joint",
+            ],
+            effort_limit_sim={
+                ".*_shoulder_pitch_joint": 25.0,
+                ".*_shoulder_roll_joint": 25.0,
+            },
+            velocity_limit_sim={
+                ".*_shoulder_pitch_joint": 37.0,
+                ".*_shoulder_roll_joint": 37.0,
+            },
+            stiffness=100.0,
             damping=2.0,
             armature=0.01,
         ),
         "arms": ImplicitActuatorCfg(
             joint_names_expr=[
-                ".*_shoulder_pitch_joint",
-                ".*_shoulder_roll_joint",
                 ".*_shoulder_yaw_joint",
                 ".*_elbow_joint",
-                ".*_wrist_roll_joint",
-                ".*_wrist_pitch_joint",
-                ".*_wrist_yaw_joint",
             ],
-            effort_limit_sim=300,
-            velocity_limit_sim=100.0,
-            stiffness=40.0,
-            damping=10.0,
-            armature={
-                ".*_shoulder_.*": 0.01,
-                ".*_elbow_.*": 0.01,
-                ".*_wrist_.*": 0.01,
+            effort_limit_sim={
+                ".*_shoulder_yaw_joint": 25.0,
+                ".*_elbow_joint": 25.0,
             },
+            velocity_limit_sim={
+                ".*_shoulder_yaw_joint": 37.0,
+                ".*_elbow_joint": 37.0,
+            },
+            stiffness=50.0,
+            damping=2.0,
+            armature=0.01,
         ),
-    }
+        "wrist": ImplicitActuatorCfg(
+            joint_names_expr=[
+                ".*_wrist_.*",
+            ],
+            effort_limit_sim={
+                ".*_wrist_yaw_joint": 5.0,
+                ".*_wrist_roll_joint": 25.0,
+                ".*_wrist_pitch_joint": 5.0,
+            },
+            velocity_limit_sim={
+                ".*_wrist_yaw_joint": 22.0,
+                ".*_wrist_roll_joint": 37.0,
+                ".*_wrist_pitch_joint": 22.0,
+            },
+            stiffness=40.0,
+            damping=2.0,
+            armature=0.01,
+        ),
+    },
 )
-"""Configuration for the Unitree G1 Humanoid robot."""

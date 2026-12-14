@@ -19,21 +19,12 @@ from isaaclab.assets import Articulation, RigidObject           # type: ignore
 from isaaclab.sensors import ContactSensor, RayCaster           # type: ignore
 
 from isaaclab.managers import SceneEntityCfg                    # type: ignore
-from isaaclab.managers.manager_base import ManagerTermBase      # type: ignore
-from isaaclab.managers.manager_term_cfg import RewardTermCfg    # type: ignore
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv                 # type: ignore
 
 
-"""
-General.
-"""
-
-
-def is_alive(env: ManagerBasedRLEnv) -> torch.Tensor:
-    """Reward for being alive."""
-    return (~env.termination_manager.terminated).float()
+# Termination
 
 
 def is_terminated(env: ManagerBasedRLEnv) -> torch.Tensor:
@@ -41,93 +32,52 @@ def is_terminated(env: ManagerBasedRLEnv) -> torch.Tensor:
     return env.termination_manager.terminated.float()
 
 
-class is_terminated_term(ManagerTermBase):
-    """Penalize termination for specific terms that don't correspond to episodic timeouts.
-
-    The parameters are as follows:
-
-    * attr:`term_keys`: The termination terms to penalize. This can be a string, a list of strings
-      or regular expressions. Default is ".*" which penalizes all terminations.
-
-    The reward is computed as the sum of the termination terms that are not episodic timeouts.
-    This means that the reward is 0 if the episode is terminated due to an episodic timeout. Otherwise,
-    if two termination terms are active, the reward is 2.
-    """
-
-    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
-        # initialize the base class
-        super().__init__(cfg, env)
-        # find and store the termination terms
-        term_keys = cfg.params.get("term_keys", ".*")
-        self._term_names = env.termination_manager.find_terms(term_keys)
-
-    def __call__(self, env: ManagerBasedRLEnv, term_keys: str | list[str] = ".*") -> torch.Tensor:
-        # Return the unweighted reward for the termination terms
-        reset_buf = torch.zeros(env.num_envs, device=env.device)
-        for term in self._term_names:
-            # Sums over terminations term values to account for multiple terminations in the same step
-            reset_buf += env.termination_manager.get_term(term)
-
-        return (reset_buf * (~env.termination_manager.time_outs)).float()
-
-
-"""
-Root penalties.
-"""
+# Root and body motion
 
 
 def lin_vel_z_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize z-axis base linear velocity using L2 squared kernel."""
-    # extract the used quantities (to enable type-hinting)
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.square(asset.data.root_lin_vel_b[:, 2])
 
 
 def ang_vel_xy_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize xy-axis base angular velocity using L2 squared kernel."""
-    # extract the used quantities (to enable type-hinting)
-    #print("asset_cfg",asset_cfg)
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.root_ang_vel_b[:, :2]), dim=1)
+
 
 def flat_orientation_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize non-flat base orientation using L2 squared kernel.
 
     This is computed by penalizing the xy-components of the projected gravity vector.
     """
-    # extract the used quantities (to enable type-hinting)
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.projected_gravity_b[:, :2]), dim=1)
 
 
 def body_orientation_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize body orientation using L2 squared kernel."""
-    #print("asset_cfg2",asset_cfg)
-    
-
     asset: Articulation = env.scene[asset_cfg.name]
     body_orientation = quat_apply_inverse(asset.data.body_quat_w[:, asset_cfg.body_ids, :], asset.data.GRAVITY_VEC_W)
-    #print("asset.data.GRAVITY_VEC_W",asset.data.GRAVITY_VEC_W)
-    #print("asset.data.body_quat_w[:, asset_cfg.body_ids, :]",asset.data.body_quat_w[:, asset_cfg.body_ids, :])
-
     return torch.sum(torch.square(body_orientation[:, :2]), dim=1)
 
 
 def body_ang_vel_xy_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize body xy-axis base angular velocity using L2 squared kernel."""
-    # extract the used quantities (to enable type-hinting)
-    #print("asset_cfg21",asset_cfg)
     asset: Articulation = env.scene[asset_cfg.name]
-    # 不行改成 asset.data.body_quat_w[:, asset_cfg.body_ids[0], :]
     ang_vel_b = quat_apply_inverse(asset.data.body_quat_w[:, asset_cfg.body_ids[0]], asset.data.body_ang_vel_w[:, asset_cfg.body_ids[0]])
-    #print("asset.data.body_quat_w[:, asset_cfg.body_ids, :]",asset.data.body_quat_w[:, asset_cfg.body_ids[0], :])
-
-    #print("asset.data.body_ang_vel_w[:, asset_cfg.body_ids, :]",asset.data.body_ang_vel_w[:, asset_cfg.body_ids[0], :])
-
-    #print("ang_vel_b",ang_vel_b)
     return torch.sum(torch.square(ang_vel_b[:, :2]), dim=1)
 
 
+def track_root_height(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, target: float, std: float) -> torch.Tensor:
+    """Track pelvis height relative to the mean terrain under the scanner."""
+    data = env.scene.sensors[sensor_cfg.name].data
+    height = (data.pos_w[:, 2:3] - data.ray_hits_w[..., 2]).mean(dim=1)
+    return torch.exp(-(target - height).abs() / std**2)
+
+
+# Reserved
 def base_height_l2(
     env: ManagerBasedRLEnv,
     target_height: float,
@@ -140,7 +90,6 @@ def base_height_l2(
         For flat terrain, target height is in the world frame. For rough terrain,
         sensor readings can adjust the target height to account for the terrain.
     """
-    # extract the used quantities (to enable type-hinting)
     asset: RigidObject = env.scene[asset_cfg.name]
     if sensor_cfg is not None:
         sensor: RayCaster = env.scene[sensor_cfg.name]
@@ -153,42 +102,16 @@ def base_height_l2(
     return torch.square(asset.data.root_pos_w[:, 2] - adjusted_target_height)
 
 
-def body_lin_acc_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
-    """Penalize the linear acceleration of bodies using L2-kernel."""
-    asset: Articulation = env.scene[asset_cfg.name]
-    return torch.sum(torch.norm(asset.data.body_lin_acc_w[:, asset_cfg.body_ids, :], dim=-1), dim=1)
+# Joint penalties
 
 
-"""
-Joint penalties.
-"""
-
-
-def joint_torques_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
-    """Penalize joint torques applied on the articulation using L2 squared kernel.
-
-    NOTE: Only the joints configured in :attr:`asset_cfg.joint_ids` will have their joint torques contribute to the term.
-    """
-    # extract the used quantities (to enable type-hinting)
-    asset: Articulation = env.scene[asset_cfg.name]
-    return torch.sum(torch.square(asset.data.applied_torque[:, asset_cfg.joint_ids]), dim=1)
-
-
-def joint_vel_l1(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
-    """Penalize joint velocities on the articulation using an L1-kernel."""
-    # extract the used quantities (to enable type-hinting)
-    asset: Articulation = env.scene[asset_cfg.name]
-    return torch.sum(torch.abs(asset.data.joint_vel[:, asset_cfg.joint_ids]), dim=1)
-
-
-def joint_vel_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
-    """Penalize joint velocities on the articulation using L2 squared kernel.
-
-    NOTE: Only the joints configured in :attr:`asset_cfg.joint_ids` will have their joint velocities contribute to the term.
-    """
-    # extract the used quantities (to enable type-hinting)
-    asset: Articulation = env.scene[asset_cfg.name]
-    return torch.sum(torch.square(asset.data.joint_vel[:, asset_cfg.joint_ids]), dim=1)
+def joint_effort_limits(
+    env: ManagerBasedRLEnv, ratio: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+) -> torch.Tensor:
+    """Count joints reaching the specified fraction of their effort limit."""
+    data = env.scene[asset_cfg.name].data
+    ids = asset_cfg.joint_ids
+    return (data.applied_torque[:, ids].abs() > data.joint_effort_limits[:, ids] * ratio).sum(dim=1)
 
 
 def joint_acc_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
@@ -196,28 +119,16 @@ def joint_acc_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntity
 
     NOTE: Only the joints configured in :attr:`asset_cfg.joint_ids` will have their joint accelerations contribute to the term.
     """
-    # extract the used quantities (to enable type-hinting)
     asset: Articulation = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.joint_acc[:, asset_cfg.joint_ids]), dim=1)
 
 
 def joint_deviation_l1(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize joint positions that deviate from the default one."""
-    # extract the used quantities (to enable type-hinting)
-    #print("asset_cfg3",asset_cfg)
     asset: Articulation = env.scene[asset_cfg.name]
     # compute out of limits constraints
     angle = asset.data.joint_pos[:, asset_cfg.joint_ids] - asset.data.default_joint_pos[:, asset_cfg.joint_ids]
     return torch.sum(torch.abs(angle), dim=1)
-
-
-def stand_still_joint_deviation_l1(
-    env, command_name: str, command_threshold: float = 0.06, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
-) -> torch.Tensor:
-    """Penalize offsets from the default joint positions when the command is very small."""
-    command = env.command_manager.get_command(command_name)
-    # Penalize motion when command is nearly zero.
-    return joint_deviation_l1(env, asset_cfg) * (torch.norm(command[:, :2], dim=1) < command_threshold)
 
 
 def joint_pos_limits(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
@@ -225,7 +136,6 @@ def joint_pos_limits(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEn
 
     This is computed as a sum of the absolute value of the difference between the joint position and the soft limits.
     """
-    # extract the used quantities (to enable type-hinting)
     asset: Articulation = env.scene[asset_cfg.name]
     # compute out of limits constraints
     out_of_limits = -(
@@ -237,58 +147,16 @@ def joint_pos_limits(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEn
     return torch.sum(out_of_limits, dim=1)
 
 
-def joint_vel_limits(
-    env: ManagerBasedRLEnv, soft_ratio: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
-) -> torch.Tensor:
-    """Penalize joint velocities if they cross the soft limits.
-
-    This is computed as a sum of the absolute value of the difference between the joint velocity and the soft limits.
-
-    Args:
-        soft_ratio: The ratio of the soft limits to be used.
-    """
-    # extract the used quantities (to enable type-hinting)
-    asset: Articulation = env.scene[asset_cfg.name]
-    # compute out of limits constraints
-    out_of_limits = (
-        torch.abs(asset.data.joint_vel[:, asset_cfg.joint_ids])
-        - asset.data.soft_joint_vel_limits[:, asset_cfg.joint_ids] * soft_ratio
-    )
-    # clip to max error = 1 rad/s per joint to avoid huge penalties
-    out_of_limits = out_of_limits.clip_(min=0.0, max=1.0)
-    return torch.sum(out_of_limits, dim=1)
-
-
 def energy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
     """Penalize high power to achieve minimum energy consumption."""
     asset: Articulation = env.scene[asset_cfg.name]
     reward = torch.norm(
-        torch.abs(asset.data.applied_torque[:, asset_cfg.joint_ids] * 
+        torch.abs(asset.data.applied_torque[:, asset_cfg.joint_ids] *
                   asset.data.joint_vel[:, asset_cfg.joint_ids]), dim=-1)
     return reward
 
-"""
-Action penalties.
-"""
 
-
-def applied_torque_limits(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
-    """Penalize applied torques if they cross the limits.
-
-    This is computed as a sum of the absolute value of the difference between the applied torques and the limits.
-
-    .. caution::
-        Currently, this only works for explicit actuators since we manually compute the applied torques.
-        For implicit actuators, we currently cannot retrieve the applied torques from the physics engine.
-    """
-    # extract the used quantities (to enable type-hinting)
-    asset: Articulation = env.scene[asset_cfg.name]
-    # compute out of limits constraints
-    # TODO: We need to fix this to support implicit joints.
-    out_of_limits = torch.abs(
-        asset.data.applied_torque[:, asset_cfg.joint_ids] - asset.data.computed_torque[:, asset_cfg.joint_ids]
-    )
-    return torch.sum(out_of_limits, dim=1)
+# Action penalties
 
 
 def action_rate_l2(env: ManagerBasedRLEnv) -> torch.Tensor:
@@ -296,19 +164,11 @@ def action_rate_l2(env: ManagerBasedRLEnv) -> torch.Tensor:
     return torch.sum(torch.square(env.action_manager.action - env.action_manager.prev_action), dim=1)
 
 
-def action_l2(env: ManagerBasedRLEnv) -> torch.Tensor:
-    """Penalize the actions using L2 squared kernel."""
-    return torch.sum(torch.square(env.action_manager.action), dim=1)
-
-
-"""
-Contact sensor.
-"""
+# Contact forces
 
 
 def undesired_contacts(env: ManagerBasedRLEnv, threshold: float, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     """Penalize undesired contacts as the number of violations that are above a threshold."""
-    # extract the used quantities (to enable type-hinting)
     contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
     # check if contact force is above threshold
     net_contact_forces = contact_sensor.data.net_forces_w_history
@@ -317,25 +177,17 @@ def undesired_contacts(env: ManagerBasedRLEnv, threshold: float, sensor_cfg: Sce
     # sum over contacts for each environment
     return torch.sum(is_contact, dim=1)
 
+
 def fly(env: ManagerBasedRLEnv, threshold: float, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
     net_contact_forces = contact_sensor.data.net_forces_w_history
     is_contact = torch.max(torch.norm(net_contact_forces[:, :, sensor_cfg.body_ids], dim=-1), dim=1)[0] > threshold
     return torch.sum(is_contact, dim=-1) < 0.5
 
-def desired_contacts(env, sensor_cfg: SceneEntityCfg, threshold: float = 1.0) -> torch.Tensor:
-    """Penalize if none of the desired contacts are present."""
-    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
-    contacts = (
-        contact_sensor.data.net_forces_w_history[:, :, sensor_cfg.body_ids, :].norm(dim=-1).max(dim=1)[0] > threshold
-    )
-    zero_contact = (~contacts).all(dim=1)
-    return 1.0 * zero_contact
 
-
+# Reserved
 def contact_forces(env: ManagerBasedRLEnv, threshold: float, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     """Penalize contact forces as the amount of violations of the net contact force."""
-    # extract the used quantities (to enable type-hinting)
     contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
     net_contact_forces = contact_sensor.data.net_forces_w_history
     # compute the violation
@@ -354,30 +206,13 @@ def feet_force(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: fl
     return reward
 
 
-"""
-Velocity-tracking rewards.
-"""
-
-
-def track_lin_vel_xy_exp(
-    env: ManagerBasedRLEnv, std: float, command_name: str, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
-) -> torch.Tensor:
-    """Reward tracking of linear velocity commands (xy axes) using exponential kernel."""
-    # extract the used quantities (to enable type-hinting)
-    asset: RigidObject = env.scene[asset_cfg.name]
-    # compute the error
-    lin_vel_error = torch.sum(
-        torch.square(env.command_manager.get_command(command_name)[:, :2] - asset.data.root_lin_vel_b[:, :2]),
-        dim=1,
-    )
-    return torch.exp(-lin_vel_error / std**2)
+# Velocity tracking
 
 
 def track_lin_vel_xy_yaw_frame_exp(
     env, std: float, command_name: str, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
 ) -> torch.Tensor:
     """Reward tracking of linear velocity commands (xy axes) in the gravity aligned robot frame using exponential kernel."""
-    # extract the used quantities (to enable type-hinting)
     asset = env.scene[asset_cfg.name]
     vel_yaw = quat_apply_inverse(yaw_quat(asset.data.root_quat_w), asset.data.root_lin_vel_w[:, :3])
     lin_vel_error = torch.sum(
@@ -386,54 +221,41 @@ def track_lin_vel_xy_yaw_frame_exp(
     return torch.exp(-lin_vel_error / std**2)
 
 
-def track_ang_vel_z_exp(
-    env: ManagerBasedRLEnv, std: float, command_name: str, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
-) -> torch.Tensor:
-    """Reward tracking of angular velocity commands (yaw) using exponential kernel."""
-    # extract the used quantities (to enable type-hinting)
-    asset: RigidObject = env.scene[asset_cfg.name]
-    # compute the error
-    ang_vel_error = torch.square(env.command_manager.get_command(command_name)[:, 2] - asset.data.root_ang_vel_b[:, 2])
-    return torch.exp(-ang_vel_error / std**2)
-
-
 def track_ang_vel_z_world_exp(
     env, command_name: str, std: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")
 ) -> torch.Tensor:
     """Reward tracking of angular velocity commands (yaw) in world frame using exponential kernel."""
-    # extract the used quantities (to enable type-hinting)
     asset = env.scene[asset_cfg.name]
     ang_vel_error = torch.square(env.command_manager.get_command(command_name)[:, 2] - asset.data.root_ang_vel_w[:, 2])
     return torch.exp(-ang_vel_error / std**2)
 
 
-"""
-Feet rewards.
-"""
+# Foot placement and timing
 
 
 def feet_air_time(
     env: ManagerBasedRLEnv, command_name: str, sensor_cfg: SceneEntityCfg, threshold: float
 ) -> torch.Tensor:
-    """Reward long steps taken by the feet using L2-kernel.
-
-    This function rewards the agent for taking steps that are longer than a threshold. This helps ensure
-    that the robot lifts its feet off the ground and takes steps. The reward is computed as the sum of
-    the time for which the feet are in the air.
-
-    If the commands are small (i.e. the agent is not supposed to take a step), then the reward is zero.
-    """
-    # extract the used quantities (to enable type-hinting)
-    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
-    # compute the reward
-    first_contact = contact_sensor.compute_first_contact(env.step_dt)[:, sensor_cfg.body_ids]
-    last_air_time = contact_sensor.data.last_air_time[:, sensor_cfg.body_ids]
-    reward = torch.sum((last_air_time - threshold) * first_contact, dim=1)
-    # no reward for zero command
-    reward *= torch.norm(env.command_manager.get_command(command_name)[:, :2], dim=1) > 0.1
-    return reward
+    """At low command speeds retain only penalties for short steps."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    landed = sensor.compute_first_contact(env.step_dt)[:, sensor_cfg.body_ids]
+    air = sensor.data.last_air_time[:, sensor_cfg.body_ids]
+    reward = ((air - threshold) * landed).sum(dim=1)
+    command = env.command_manager.get_command(command_name)
+    speed = command[:, :2].norm(dim=1) + command[:, 2].abs()
+    return torch.where(speed < 0.1, reward.clamp(max=0), reward)
 
 
+def feet_air_symmetry(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, std: float) -> torch.Tensor:
+    """Penalize unequal swing durations when either foot lands."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    landed = sensor.compute_first_contact(env.step_dt)[:, sensor_cfg.body_ids]
+    air = sensor.data.last_air_time[:, sensor_cfg.body_ids]
+    error = (air[:, 0] - air[:, 1]).square()
+    return (torch.exp(-error / std**2) - 1.0) * landed.any(dim=1)
+
+
+# Reserved
 def feet_air_time_positive_biped(env, command_name: str, threshold: float, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     """Reward long steps taken by the feet for bipeds.
 
@@ -481,14 +303,3 @@ def feet_too_near(
     feet_pos = asset.data.body_pos_w[:, asset_cfg.body_ids, :]
     distance = torch.norm(feet_pos[:, 0] - feet_pos[:, 1], dim=-1)
     return (threshold - distance).clamp(min=0)
-
-
-def feet_stumble(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
-    """Penalize stumble."""
-    # extract the used quantities (to enable type-hinting)
-    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
-    forces_z = torch.abs(contact_sensor.data.net_forces_w[:, sensor_cfg.body_ids, 2])
-    forces_xy = torch.norm(contact_sensor.data.net_forces_w[:, sensor_cfg.body_ids, :2], dim=2)
-    # Penalize feet hitting vertical surfaces
-    reward = torch.any(forces_xy > 5 * forces_z, dim=1)
-    return reward
