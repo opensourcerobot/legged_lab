@@ -77,7 +77,6 @@ def track_root_height(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, target
     return torch.exp(-(target - height).abs() / std**2)
 
 
-# Reserved
 def base_height_l2(
     env: ManagerBasedRLEnv,
     target_height: float,
@@ -303,3 +302,10 @@ def feet_too_near(
     feet_pos = asset.data.body_pos_w[:, asset_cfg.body_ids, :]
     distance = torch.norm(feet_pos[:, 0] - feet_pos[:, 1], dim=-1)
     return (threshold - distance).clamp(min=0)
+
+
+def feet_stumble(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Penalize feet hitting vertical surfaces."""
+    sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+    forces = sensor.data.net_forces_w[:, sensor_cfg.body_ids]
+    return torch.any(forces[..., :2].norm(dim=-1) > 5.0 * forces[..., 2].abs(), dim=1)

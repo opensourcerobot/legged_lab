@@ -89,3 +89,19 @@ def update_rsl_rl_cfg(agent_cfg: RslRlOnPolicyRunnerCfg, args_cli: argparse.Name
         agent_cfg.neptune_project = args_cli.log_project_name
 
     return agent_cfg
+
+
+def get_runner_class(agent_cfg: RslRlOnPolicyRunnerCfg):
+    """Get the runner class based on the algorithm."""
+    if agent_cfg.algorithm.class_name == "PPO":
+        from rsl_rl.runners import OnPolicyRunner
+
+        return OnPolicyRunner
+
+    elif agent_cfg.algorithm.class_name == "AMP_PPO":
+        from amp_rsl_rl.runners import AMPOnPolicyRunner
+
+        return AMPOnPolicyRunner
+
+    else:
+        raise ValueError(f"Unsupported algorithm: {agent_cfg.algorithm.class_name}")
